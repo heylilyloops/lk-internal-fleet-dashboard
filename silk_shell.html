@@ -935,8 +935,20 @@ const SLIDE_UNITS={
   'HCI Jababeka':{site:'HCI Jababeka',owner:null,scope:['Jawa Barat','Lampung']},
   'AHI Jababeka':{site:'AHI Jababeka',owner:null,scope:['Jawa Barat','Banten']},
   'HCI Cikupa':{site:'HCI Cikupa',owner:null,scope:['Jawa Barat','Lampung']},
-  'Corp Sidoarjo':{site:'Corp Sidoarjo',owner:null,scope:['Jawa Timur'],buSplit:['HCI','AHI','FBI','KLS']}
+  'Corp Sidoarjo':{site:'Corp Sidoarjo',owner:null,scope:['Jawa Timur'],buSplit:['HCI','AHI','FBI','KLS']},
+  'Corp Tamora':{site:'Corp Tamora',owner:null,scope:['Sumatera Utara'],no25ext:true},
+  'Corp Tallo':{site:'Corp Tallo',owner:null,scope:['Sulawesi Selatan'],extMap:lsTalloArea,ext25Jalur:true,extNoCbm:true}
 };
+// Data eksternal Tallo pakai nama kota → dipetakan ke provinsi. Makassar raya (Makassar*, Gowa*, Maros, Takalar)
+// = Dalam Kota dari origin Tallo (Makassar) → tidak dihitung LK, sama kayak aturan Jabodetabek. 'Jababeka' = salah input.
+function lsTalloArea(e){
+  const j=String(e.jalur||e.area||'').trim();
+  if(/^(Makassar|Gowa)/i.test(j)||/^(Maros|Takalar|Jababeka)$/i.test(j)) return null;
+  if(/^Palu$/i.test(j)) return 'Sulawesi Tengah';
+  if(/^Mamuju$/i.test(j)) return 'Sulawesi Barat';
+  if(/^Luar Kota$/i.test(j)) return 'LK (tanpa kota)';
+  return 'Sulawesi Selatan';   // Palopo, Pare-Pare, Bone, Luwu, Sengkang, Wajo, Bulukumba, dst
+}
 const LS_MS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const LS_MF=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const LS_SHORT={'Sumatera Bagian Selatan':'Sumbagsel','Sumatera Bagian Tengah':'Sumbagteng','Sumatera Bagian Utara':'Sumbagut'};
@@ -954,30 +966,36 @@ function slideCompute(uName){
   const cutOf=m=>m===LM?LD:30;
   const okOwn=o=>U.owner===null||o===U.owner;
   const months=[];
-  for(let m=1;m<=LM;m++) months.push({cut:cutOf(m),areas:{},ci:0,ce:0,sv:{},svBU:{}});
+  for(let m=1;m<=LM;m++) months.push({cut:cutOf(m),areas:{},ci:0,ce:0,ti:0,te:0,sv:{},svBU:{}});
   const A=(mo,a)=>mo.areas[a]||(mo.areas[a]={i26:0,i25:0,e26:0,e25:0});
   const day=d=>+d.slice(8,10), mon=d=>+d.slice(5,7);
   raw.forEach(r=>{
     if(r[0]!==U.site||!okOwn(r[15])||r[7].slice(0,4)!=='2026') return;
     const m=mon(r[7]); if(m>LM) return; const mo=months[m-1], a=rowArea(r), inS=U.scope.includes(a);
-    if(day(r[7])<=mo.cut){A(mo,a).i26++; if(inS) mo.ci+=r[9]||0;}
+    if(day(r[7])<=mo.cut){A(mo,a).i26++; if(inS){mo.ci+=r[9]||0;mo.ti++;}}
     if(r[4]&&inS){const v=r[4]-(r[3]||0);mo.sv[a]=(mo.sv[a]||0)+v;const b=r[15]||'(kosong)';mo.svBU[b]=(mo.svBU[b]||0)+v;}   // saving: bulan penuh
   });
   ej.forEach(e=>{
     if(e.site!==U.site||!okOwn(e.owner)||!e.date||e.date.slice(0,4)!=='2026') return;
     const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
-    const a=extJalurArea(e); A(mo,a).e26+=e.trips||0; if(U.scope.includes(a)) mo.ce+=e.cbm||0;
+    const a=U.extMap?U.extMap(e):extJalurArea(e); if(a===null) return;
+    A(mo,a).e26+=e.trips||0; if(U.scope.includes(a)){mo.ce+=e.cbm||0;mo.te+=e.trips||0;}
   });
   t5.forEach(e=>{
     if(e.site!==U.site||!okOwn(e.owner)||!e.date) return;
     const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
     A(mo,e.area).i25+=e.trips||0;
   });
-  const has25ext=U.owner===null;   // EXT2025_AREA gak punya kolom BU → Sidoarjo per BU gak bisa
+  const has25ext=U.owner===null&&!U.no25ext;   // EXT2025_AREA gak punya kolom BU & belum ada data eksternal 2025 Tamora
   if(has25ext) e5.forEach(e=>{
     if(e.site!==U.site||!e.date) return;
     const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
     A(mo,e.area).e25+=e.trips||0;
+  });
+  if(U.ext25Jalur) ej.forEach(e=>{   // eksternal 2025 Tallo ada di EXT_JALUR (bukan EXT2025_AREA)
+    if(e.site!==U.site||!e.date||e.date.slice(0,4)!=='2025') return;
+    const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
+    const a=U.extMap?U.extMap(e):extJalurArea(e); if(a===null) return; A(mo,a).e25+=e.trips||0;
   });
   months.forEach(mo=>Object.keys(mo.areas).forEach(a=>{const x=mo.areas[a];if(_AREA_JUNK.has(a)||(!x.i26&&!x.i25))delete mo.areas[a];}));
   return {U,last,LM,LD,months,has25ext};
@@ -1038,7 +1056,8 @@ function lsDraw(D,mi){
   const per=`${LS_MS[mi]} tgl 01–${cut}`;
   const svM=months.map(m=>Object.values(m.sv).reduce((s,v)=>s+v,0)), upto=svM.slice(0,mi+1), ytd=upto.reduce((s,v)=>s+v,0);
   const byA={};U.scope.forEach(a=>byA[a]=0);months.slice(0,mi+1).forEach(m=>Object.entries(m.sv).forEach(([a,v])=>byA[a]=(byA[a]||0)+v));
-  const ci=months.slice(0,mi+1).map(m=>m.ci), ce=months.slice(0,mi+1).map(m=>m.ce), pc=ci.map((v,i)=>(v+ce[i])>0?Math.round(v/(v+ce[i])*100):0);
+  const byTrip=!!U.extNoCbm, unitTxt=byTrip?'trip':'m³', metTxt=byTrip?'TRIP':'CBM';   // Tallo: data eksternal tanpa CBM → pakai trip
+  const ci=months.slice(0,mi+1).map(m=>byTrip?m.ti:m.ci), ce=months.slice(0,mi+1).map(m=>byTrip?m.te:m.ce), pc=ci.map((v,i)=>(v+ce[i])>0?Math.round(v/(v+ce[i])*100):0);
   const s26=months.slice(0,mi+1).map(m=>sum(m.areas,'i26')), s25=months.slice(0,mi+1).map(m=>sum(m.areas,'i25'));
   const lbl=LS_MS.slice(0,mi+1);
   let cards=`<div class="ls-k" style="background:${LS_KC[0][0]};border-color:${LS_KC[0][1]}"><b>TOTAL KESELURUHAN</b><div class="v">${lsNf(t26)} <small>vs ${lsNf(t25)}</small></div><div class="s">${gTxt(t26,t25)}</div></div>`;
@@ -1059,11 +1078,11 @@ function lsDraw(D,mi){
       <div class="ls-blk" style="margin:0;height:206px"><div class="ls-bt">TREND SAVING BULANAN <span class="ls-pill">Rp Juta</span><span style="font-weight:500">scope ${lsEsc(scopeTxt)}</span></div><div style="position:relative;height:172px"><canvas id="lsC3"></canvas></div></div>
     </div>
     <div class="ls-blk" style="height:262px;margin-top:10px">
-      <div class="ls-bt">PERBANDINGAN CBM INTERNAL VS EKSTERNAL <span class="ls-pill">${lsNf(ci[mi]+ce[mi]>0?ci[mi]/(ci[mi]+ce[mi])*100:0,1)}% INTERNAL BY CBM (${LS_MS[mi]})</span><i style="font-weight:700;color:#0f2747">*${lsEsc(scopeTxt)} only</i></div>
+      <div class="ls-bt">PERBANDINGAN ${metTxt} INTERNAL VS EKSTERNAL <span class="ls-pill">${lsNf(ci[mi]+ce[mi]>0?ci[mi]/(ci[mi]+ce[mi])*100:0,1)}% INTERNAL BY ${metTxt} (${LS_MS[mi]})</span><i style="font-weight:700;color:#0f2747">*${lsEsc(scopeTxt)} only</i></div>
       <div style="position:relative;height:160px"><canvas id="lsC2"></canvas></div>
       <table class="ls-tb"><tr><td>■ Int</td>${ci.map(v=>`<td><b>${lsK(v)}</b></td>`).join('')}</tr><tr><td style="color:#7aa0d6">■ Ext</td>${ce.map(v=>`<td>${lsK(v)}</td>`).join('')}</tr><tr class="pc"><td>% Int</td>${pc.map(v=>`<td>${v}%</td>`).join('')}</tr></table>
     </div>
-    <div class="ls-fn">Total internal (${per}): ${lsNf(Math.round(ci[mi]))} m³ · Total eksternal: ${lsNf(Math.round(ce[mi]))} m³ · Label atas bar = % internal by CBM · ★ = destinasi target ekspansi${has25ext?'':' · %Internal 2025 per BU Sidoarjo belum tersedia (data eksternal 2025 tidak ada kolom BU)'} · Saving = benchmark cost ext − cost int, scope ${lsEsc(scopeTxt)}, trip Cost Ext = 0 tidak dihitung${isMTD?` · *MTD s/d ${LD} ${LS_MS[mi]}`:''} · data s/d ${lsEsc(last)}</div>`;
+    <div class="ls-fn">Total internal (${per}): ${lsNf(Math.round(ci[mi]))} ${unitTxt} · Total eksternal: ${lsNf(Math.round(ce[mi]))} ${unitTxt} · Label atas bar = % internal by ${metTxt==="CBM"?"CBM":"trip"}${byTrip?' (data eksternal Tallo tidak ada CBM, jadi pakai trip; kota Makassar raya dihitung Dalam Kota)':''} · ★ = destinasi target ekspansi${has25ext?'':' · %Internal 2025 belum tersedia (data eksternal 2025 untuk site ini belum ada)'} · Saving = benchmark cost ext − cost int, scope ${lsEsc(scopeTxt)}, trip Cost Ext = 0 tidak dihitung${isMTD?` · *MTD s/d ${LD} ${LS_MS[mi]}`:''} · data s/d ${lsEsc(last)}</div>`;
   const F="'Helvetica Neue',Helvetica,Arial,sans-serif";
   const DL=typeof ChartDataLabels!=='undefined'?[ChartDataLabels]:[];
   const base={responsive:true,maintainAspectRatio:false,animation:false,devicePixelRatio:2};
@@ -1078,8 +1097,8 @@ function lsDraw(D,mi){
       datalabels:{align:'top',offset:4,color:c=>c.dataIndex===pk?'#fff':'#14532d',backgroundColor:c=>c.dataIndex===pk?'#1f9d55':'rgba(232,246,238,.95)',borderRadius:4,padding:{top:2,bottom:2,left:4,right:4},font:{weight:800,size:10,family:F},formatter:v=>lsNf(v,1)}},
       scales:{x:{grid:{display:false},ticks:{font:{size:10,family:F}}},y:{beginAtZero:true,grid:{color:'#eef2f7'},ticks:{font:{size:9},maxTicksLimit:5}}}}});
   dc('lsC2');CH.lsC2=new Chart(document.getElementById('lsC2'),{type:'bar',data:{labels:lbl,datasets:[
-    {label:'CBM Internal',data:ci,backgroundColor:'#1a2f55',borderRadius:4,barPercentage:.75,categoryPercentage:.6},
-    {label:'CBM Eksternal',data:ce,backgroundColor:'#a9c4e8',borderRadius:4,barPercentage:.75,categoryPercentage:.6}]},
+    {label:metTxt==='CBM'?'CBM Internal':'Trip Internal',data:ci,backgroundColor:'#1a2f55',borderRadius:4,barPercentage:.75,categoryPercentage:.6},
+    {label:metTxt==='CBM'?'CBM Eksternal':'Trip Eksternal',data:ce,backgroundColor:'#a9c4e8',borderRadius:4,barPercentage:.75,categoryPercentage:.6}]},
     plugins:[{id:'lsPct',afterDatasetsDraw(c){const x=c.ctx,m=c.getDatasetMeta(0),m2=c.getDatasetMeta(1);x.save();x.font='800 11px '+F;x.textAlign='center';
       m.data.forEach((b,i)=>{const top=Math.min(b.y,m2.data[i].y)-12,cx=(b.x+m2.data[i].x)/2,t=pc[i]+'%',w=x.measureText(t).width+12;
         x.fillStyle='#fff';x.strokeStyle='#1a2f55';x.lineWidth=1;x.beginPath();if(x.roundRect)x.roundRect(cx-w/2,top-9,w,17,8);else x.rect(cx-w/2,top-9,w,17);x.fill();x.stroke();x.fillStyle='#0f2747';x.fillText(t,cx,top+4);});x.restore();}}],
