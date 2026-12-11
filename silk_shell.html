@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SILK — Support Delivery LK Internal Fleet NDC</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
@@ -241,6 +242,31 @@ canvas{display:block}
 .sl-sub{font-size:9px;color:rgba(255,255,255,.55);margin-top:2px;white-space:nowrap}
 
 @media(max-width:900px){.kpi-row,.grid4{grid-template-columns:repeat(2,1fr)}}
+/* ══ LAPORAN SLIDE ══ */
+.ls-bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:flex-end;margin-bottom:12px}
+.ls-bar>div:first-child{margin-right:auto}.ls-h{font-size:15px;font-weight:800;color:var(--txt)}.ls-sub{font-size:11px;color:var(--muted)}
+.ls-bar label{display:grid;gap:3px;font-size:10px;color:var(--muted);font-weight:600}
+.ls-bar select{font:600 12px var(--font);padding:7px 9px;border:1px solid var(--border,#d6dee9);border-radius:7px;background:var(--card);color:var(--txt);min-width:170px}
+.ls-fs{background:#0f2747;color:#fff;border:none;border-radius:7px;padding:9px 14px;font:700 12px var(--font);cursor:pointer}
+.ls-frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#fff;box-shadow:0 6px 22px rgba(15,39,71,.15)}
+.ls-frame:fullscreen{background:#0b1220;border-radius:0;aspect-ratio:auto}
+.ls-slide{position:absolute;top:0;left:0;width:1280px;height:720px;transform-origin:0 0;background:#fff;color:#0f2747;font-family:var(--font)}
+.ls-sh{display:flex;align-items:flex-end;justify-content:space-between;padding:22px 8px 10px;border-bottom:2px solid #0f2747;margin:0 26px}
+.ls-sh .lg{font-weight:800;font-size:19px;letter-spacing:-.3px}.ls-sh .lg span{font-weight:400}
+.ls-sh h2{margin:0;font-size:34px;font-weight:800;letter-spacing:-.5px;line-height:1;color:#0f2747}
+.ls-blk{margin:12px 26px 0;border:1px solid #dbe3ee;border-radius:10px;padding:10px 14px;background:#fbfcfe}
+.ls-bt{font-size:10.5px;font-weight:700;color:#5b6b80;display:flex;gap:8px;align-items:center}
+.ls-pill{background:#e3ecf8;color:#1d4f91;border-radius:20px;padding:2px 8px;font-size:10px;font-weight:700}
+.ls-kp{display:grid;gap:10px}
+.ls-k{border-radius:8px;padding:8px 11px;border:1px solid}
+.ls-k>b{display:block;font-size:10px;color:#4a5a70;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ls-k .v{font-size:22px;font-weight:800;line-height:1.1}.ls-k .v small{font-size:11px;font-weight:500;color:#6b7a8f}
+.ls-k .s{font-size:10px;color:#3f5068;white-space:nowrap}.ls-k .up{color:#1f9d55;font-weight:700}.ls-k .dn{color:#c2410c;font-weight:700}
+.ls-k.sv{background:#0f2747;border-color:#0f2747}.ls-k.sv>b,.ls-k.sv .s{color:#cfe0f5}.ls-k.sv .v{color:#fff}
+.ls-tb{width:100%;border-collapse:collapse;font-size:11px;margin-top:2px}
+.ls-tb td{text-align:center;padding:3px 0;font-variant-numeric:tabular-nums;color:#0f2747}.ls-tb td:first-child{text-align:left;width:56px;color:#5b6b80}
+.ls-tb tr.pc td{background:#eef2f7;font-weight:800}
+.ls-fn{font-size:9.5px;color:#6b7a8f;margin:6px 26px 0;line-height:1.4}
 </style>
 </head>
 <body>
@@ -261,6 +287,9 @@ canvas{display:block}
   </button>
   <button class="sb-menu-item" onclick="setMenu('detail')">
     <span class="sb-menu-icon">📋</span>Detail Metrik
+  </button>
+  <button class="sb-menu-item" onclick="setMenu('slide')">
+    <span class="sb-menu-icon">🖼️</span>Laporan Slide
   </button>
 
   <div class="sb-divider"></div>
@@ -896,13 +925,171 @@ function getScopeLabel(){
   return areas.length?areas.join(' + '):'semua area';
 }
 
+// ══ LAPORAN SLIDE ══════════════════════════════════════════════════════════
+// Menu ke-3: 1 slide 16:9 siap presentasi per Site/BU (HCI & AHI gak pernah digabung).
+// KPI trip = semua destinasi; CBM & Saving = destinasi target ekspansi (SLIDE_UNITS.scope).
+// Pakai data FULL (_AREA_SRC.*.full) biar gak kepengaruh filter area/sidebar. Tidak mengubah menu lain.
+const SLIDE_UNITS={
+  'HCI Jababeka':{site:'HCI Jababeka',owner:null,scope:['Jawa Barat','Lampung']},
+  'AHI Jababeka':{site:'AHI Jababeka',owner:null,scope:['Jawa Barat','Lampung']},
+  'HCI Cikupa':{site:'HCI Cikupa',owner:null,scope:['Jawa Barat','Lampung']},
+  'Sidoarjo – HCI':{site:'Corp Sidoarjo',owner:'HCI',scope:['Jawa Timur']},
+  'Sidoarjo – AHI':{site:'Corp Sidoarjo',owner:'AHI',scope:['Jawa Timur']},
+  'Sidoarjo – FBI':{site:'Corp Sidoarjo',owner:'FBI',scope:['Jawa Timur']}
+};
+const LS_MS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const LS_MF=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const LS_SHORT={'Sumatera Bagian Selatan':'Sumbagsel','Sumatera Bagian Tengah':'Sumbagteng','Sumatera Bagian Utara':'Sumbagut'};
+const LS_KC=[['#e8f6ee','#bfe5cf'],['#eef1f6','#d3dbe7'],['#e8f0fb','#c6d8f1'],['#fff4e6','#f7d9b0'],['#fdecec','#f4c7c7']];
+function lsSrc(k){_areaSrcInit();return _AREA_SRC[k]?_AREA_SRC[k].full:(window[k]||[]);}
+function lsEsc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function lsNf(n,d){return (n||0).toLocaleString('id-ID',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});}
+function lsK(v){return v>=1000?lsNf(v/1000,1)+'k':lsNf(Math.round(v));}
+function lsJt(v){return lsNf(v/1e6,1);}
+
+function slideCompute(uName){
+  const U=SLIDE_UNITS[uName], raw=lsSrc('RAW'), ej=lsSrc('EXT_JALUR'), t5=lsSrc('TRIP2025_AREA'), e5=lsSrc('EXT2025_AREA');
+  const last=raw.reduce((m,r)=>r[7]>m?r[7]:m,'');
+  const LM=+last.slice(5,7), LD=+last.slice(8,10);
+  const cutOf=m=>m===LM?LD:30;
+  const okOwn=o=>U.owner===null||o===U.owner;
+  const months=[];
+  for(let m=1;m<=LM;m++) months.push({cut:cutOf(m),areas:{},ci:0,ce:0,sv:{}});
+  const A=(mo,a)=>mo.areas[a]||(mo.areas[a]={i26:0,i25:0,e26:0,e25:0});
+  const day=d=>+d.slice(8,10), mon=d=>+d.slice(5,7);
+  raw.forEach(r=>{
+    if(r[0]!==U.site||!okOwn(r[15])||r[7].slice(0,4)!=='2026') return;
+    const m=mon(r[7]); if(m>LM) return; const mo=months[m-1], a=rowArea(r), inS=U.scope.includes(a);
+    if(day(r[7])<=mo.cut){A(mo,a).i26++; if(inS) mo.ci+=r[9]||0;}
+    if(r[4]&&inS) mo.sv[a]=(mo.sv[a]||0)+(r[4]-(r[3]||0));   // saving: bulan penuh
+  });
+  ej.forEach(e=>{
+    if(e.site!==U.site||!okOwn(e.owner)||!e.date||e.date.slice(0,4)!=='2026') return;
+    const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
+    const a=extJalurArea(e); A(mo,a).e26+=e.trips||0; if(U.scope.includes(a)) mo.ce+=e.cbm||0;
+  });
+  t5.forEach(e=>{
+    if(e.site!==U.site||!okOwn(e.owner)||!e.date) return;
+    const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
+    A(mo,e.area).i25+=e.trips||0;
+  });
+  const has25ext=U.owner===null;   // EXT2025_AREA gak punya kolom BU → Sidoarjo per BU gak bisa
+  if(has25ext) e5.forEach(e=>{
+    if(e.site!==U.site||!e.date) return;
+    const m=mon(e.date); if(m>LM) return; const mo=months[m-1]; if(day(e.date)>mo.cut) return;
+    A(mo,e.area).e25+=e.trips||0;
+  });
+  months.forEach(mo=>Object.keys(mo.areas).forEach(a=>{const x=mo.areas[a];if(_AREA_JUNK.has(a)||(!x.i26&&!x.i25))delete mo.areas[a];}));
+  return {U,last,LM,LD,months,has25ext};
+}
+
+function renderSlideMenu(){
+  const tgt=document.getElementById(contentTargetId());
+  const units=Object.keys(SLIDE_UNITS);
+  if(!window._lsUnit){   // default ikut sidebar kalau 1 site/BU kepilih
+    let d='HCI Jababeka';
+    if(Array.isArray(activeSite)&&activeSite.length===1){
+      const s=activeSite[0], o=window._sidebarOwner;
+      const hit=units.find(u=>SLIDE_UNITS[u].site===s&&(SLIDE_UNITS[u].owner===null||SLIDE_UNITS[u].owner===o));
+      if(hit) d=hit;
+    }
+    window._lsUnit=d;
+  }
+  const D0=slideCompute(window._lsUnit);
+  if(window._lsMonth==null||window._lsMonth>=D0.LM) window._lsMonth=(D0.LD<20&&D0.LM>1)?D0.LM-2:D0.LM-1;
+  tgt.innerHTML=`<div class="card mb12">
+    <div class="ls-bar">
+      <div><div class="ls-h">Laporan Slide</div><div class="ls-sub">1 slide siap presentasi · pilih Site/BU & bulan laporan · data s/d ${lsEsc(D0.last)}</div></div>
+      <label>Site / BU<select id="lsUnit" onchange="window._lsUnit=this.value;renderSlideMenu()">${units.map(u=>`<option${u===window._lsUnit?' selected':''}>${lsEsc(u)}</option>`).join('')}</select></label>
+      <label>Bulan laporan<select id="lsMonth" onchange="window._lsMonth=+this.value;renderSlideMenu()">${LS_MS.slice(0,D0.LM).map((m,i)=>`<option value="${i}"${i===window._lsMonth?' selected':''}>${LS_MF[i]} 2026${i+1===D0.LM?' (MTD)':''}</option>`).join('')}</select></label>
+      <button class="ls-fs" onclick="lsFullscreen()">⛶ Fullscreen</button>
+    </div>
+    <div class="ls-frame" id="lsFrame"><div class="ls-slide" id="lsSlide"></div></div>
+  </div>`;
+  lsDraw(D0,window._lsMonth);
+  lsFit();
+  if(!window._lsRO){window._lsRO=new ResizeObserver(lsFit);}
+  window._lsRO.disconnect();window._lsRO.observe(document.getElementById('lsFrame'));
+}
+function lsFit(){
+  const f=document.getElementById('lsFrame'), s=document.getElementById('lsSlide'); if(!f||!s) return;
+  const fs=document.fullscreenElement===f;
+  const sc=fs?Math.min(f.clientWidth/1280,f.clientHeight/720):f.clientWidth/1280;
+  s.style.transform=`scale(${sc})`;
+  s.style.left=fs?((f.clientWidth-1280*sc)/2)+'px':'0';s.style.top=fs?((f.clientHeight-720*sc)/2)+'px':'0';
+}
+function lsFullscreen(){
+  const f=document.getElementById('lsFrame'); if(!f) return;
+  try{(document.fullscreenElement?document.exitFullscreen():f.requestFullscreen()).catch(()=>{});}catch(e){}
+}
+document.addEventListener('fullscreenchange',()=>setTimeout(lsFit,50));
+
+function lsDraw(D,mi){
+  const {U,months,LM,LD,last,has25ext}=D, uName=window._lsUnit, M=months[mi], cut=M.cut, isMTD=mi+1===LM;
+  const scopeTxt=U.scope.map(a=>LS_SHORT[a]||a).join(' & ');
+  const A=M.areas, keys=Object.keys(A).filter(k=>A[k].i26>0).sort((a,b)=>A[b].i26-A[a].i26);
+  const show=[...keys.filter(k=>U.scope.includes(k)),...keys.filter(k=>!U.scope.includes(k))].slice(0,4);
+  const sum=(o,f)=>Object.values(o).reduce((s,a)=>s+a[f],0);
+  const t26=sum(A,'i26'), t25=sum(A,'i25');
+  const g=(a,b)=>b>0?Math.round((a-b)/b*100):null;
+  const gTxt=(a,b)=>{const x=g(a,b);return x==null?'<span class="s">2025: 0 trip</span>':`<span class="${x>=0?'up':'dn'}">${x>=0?'▲':'▼'} ${lsNf(Math.abs(x))}%</span> YoY`;};
+  const pct=(i,e)=>(i+e)>0?Math.round(i/(i+e)*100)+'%':'—';
+  const per=`${LS_MS[mi]} tgl 01–${cut}`;
+  const svM=months.map(m=>Object.values(m.sv).reduce((s,v)=>s+v,0)), upto=svM.slice(0,mi+1), ytd=upto.reduce((s,v)=>s+v,0);
+  const byA={};U.scope.forEach(a=>byA[a]=0);months.slice(0,mi+1).forEach(m=>Object.entries(m.sv).forEach(([a,v])=>byA[a]=(byA[a]||0)+v));
+  const ci=months.slice(0,mi+1).map(m=>m.ci), ce=months.slice(0,mi+1).map(m=>m.ce), pc=ci.map((v,i)=>(v+ce[i])>0?Math.round(v/(v+ce[i])*100):0);
+  const s26=months.slice(0,mi+1).map(m=>sum(m.areas,'i26')), s25=months.slice(0,mi+1).map(m=>sum(m.areas,'i25'));
+  const lbl=LS_MS.slice(0,mi+1);
+  let cards=`<div class="ls-k" style="background:${LS_KC[0][0]};border-color:${LS_KC[0][1]}"><b>TOTAL KESELURUHAN</b><div class="v">${lsNf(t26)} <small>vs ${lsNf(t25)}</small></div><div class="s">${gTxt(t26,t25)}</div></div>`;
+  show.forEach((k,i)=>{const a=A[k],c=LS_KC[i+1];
+    cards+=`<div class="ls-k" style="background:${c[0]};border-color:${c[1]}"><b>${lsEsc((LS_SHORT[k]||k).toUpperCase())}${U.scope.includes(k)?' ★':''}</b><div class="v">${lsNf(a.i26)} <small>vs ${lsNf(a.i25)}</small></div><div class="s">${gTxt(a.i26,a.i25)}</div><div class="s">%Internal: ${has25ext?pct(a.i25,a.e25):'—'} → <b>${pct(a.i26,a.e26)}</b></div></div>`;});
+  const ytdTxt=ytd>=1e9?'Rp'+lsNf(ytd/1e9,2)+' M':'Rp'+lsJt(ytd)+' Jt';
+  cards+=`<div class="ls-k sv"><b>SAVING YTD (1 JAN – ${isMTD?LD+' ':''}${LS_MS[mi].toUpperCase()})</b><div class="v">${ytdTxt}</div><div class="s">${LS_MS[mi]}${isMTD?' MTD':''}: <b style="color:#7fe0a8">Rp${lsJt(svM[mi])} Jt</b></div><div class="s">${U.scope.map(a=>lsEsc(LS_SHORT[a]||a)+' '+lsJt(byA[a]||0)).join(' · ')}</div></div>`;
+  const yoy=g(t26,t25);
+  document.getElementById('lsSlide').innerHTML=`
+    <div class="ls-sh"><div class="lg">Kawan Lama <span>Group</span></div><h2>Support Delivery LK Internal ${lsEsc(uName)}</h2></div>
+    <div class="ls-bt" style="margin:10px 26px 0">PERBANDINGAN TRIP INTERNAL — 2025 VS 2026 <span class="ls-pill">${yoy==null?'':(yoy>=0?'▲ ':'▼ ')+lsNf(Math.abs(yoy))+'% YoY '}(${per})</span><span style="font-weight:500">volume trip saja, tanpa cost · tiap bulan dihitung tgl 01–${cut>=30?30:cut}${cut<30?' (MTD)':''}</span></div>
+    <div class="ls-kp" style="margin:6px 26px 0;grid-template-columns:repeat(${show.length+2},minmax(0,1fr))">${cards}</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 26px 0">
+      <div class="ls-blk" style="margin:0;height:206px"><div class="ls-bt">TREND TRIP INTERNAL <span class="ls-pill">semua destinasi</span></div><div style="position:relative;height:172px"><canvas id="lsC1"></canvas></div></div>
+      <div class="ls-blk" style="margin:0;height:206px"><div class="ls-bt">TREND SAVING BULANAN <span class="ls-pill">Rp Juta</span><span style="font-weight:500">scope ${lsEsc(scopeTxt)}</span></div><div style="position:relative;height:172px"><canvas id="lsC3"></canvas></div></div>
+    </div>
+    <div class="ls-blk" style="height:262px;margin-top:10px">
+      <div class="ls-bt">PERBANDINGAN CBM INTERNAL VS EKSTERNAL <span class="ls-pill">${lsNf(ci[mi]+ce[mi]>0?ci[mi]/(ci[mi]+ce[mi])*100:0,1)}% INTERNAL BY CBM (${LS_MS[mi]})</span><i style="font-weight:700;color:#0f2747">*${lsEsc(scopeTxt)} only</i></div>
+      <div style="position:relative;height:160px"><canvas id="lsC2"></canvas></div>
+      <table class="ls-tb"><tr><td>■ Int</td>${ci.map(v=>`<td><b>${lsK(v)}</b></td>`).join('')}</tr><tr><td style="color:#7aa0d6">■ Ext</td>${ce.map(v=>`<td>${lsK(v)}</td>`).join('')}</tr><tr class="pc"><td>% Int</td>${pc.map(v=>`<td>${v}%</td>`).join('')}</tr></table>
+    </div>
+    <div class="ls-fn">Total internal (${per}): ${lsNf(Math.round(ci[mi]))} m³ · Total eksternal: ${lsNf(Math.round(ce[mi]))} m³ · Label atas bar = % internal by CBM · ★ = destinasi target ekspansi${has25ext?'':' · %Internal 2025 per BU Sidoarjo belum tersedia (data eksternal 2025 tidak ada kolom BU)'} · Saving = benchmark cost ext − cost int, scope ${lsEsc(scopeTxt)}, trip Cost Ext = 0 tidak dihitung${isMTD?` · *MTD s/d ${LD} ${LS_MS[mi]}`:''} · data s/d ${lsEsc(last)}</div>`;
+  const F="'Helvetica Neue',Helvetica,Arial,sans-serif";
+  const DL=typeof ChartDataLabels!=='undefined'?[ChartDataLabels]:[];
+  const base={responsive:true,maintainAspectRatio:false,animation:false,devicePixelRatio:2};
+  dc('lsC1');CH.lsC1=new Chart(document.getElementById('lsC1'),{type:'line',plugins:DL,data:{labels:lbl,datasets:[
+    {label:'2026',data:s26,borderColor:'#1d4f91',backgroundColor:'rgba(29,79,145,.12)',fill:true,tension:.35,borderWidth:2.5,pointRadius:3.5,pointBackgroundColor:'#1d4f91',datalabels:{align:'top',color:'#1d4f91',font:{weight:800,size:11,family:F}}},
+    {label:'2025',data:s25,borderColor:'#a9b6c7',borderDash:[5,4],tension:.35,borderWidth:2,pointRadius:3,pointBackgroundColor:'#a9b6c7',datalabels:{align:'bottom',color:'#8a98ab',font:{weight:700,size:10,family:F}}}]},
+    options:{...base,layout:{padding:{top:4,right:14,left:4}},plugins:{legend:{position:'top',align:'start',labels:{boxWidth:10,font:{size:10,family:F}}},datalabels:{formatter:v=>lsNf(v)}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10,family:F}}},y:{beginAtZero:true,grid:{color:'#eef2f7'},ticks:{font:{size:9},maxTicksLimit:5}}}}});
+  const pk=upto.indexOf(Math.max(...upto));
+  dc('lsC3');CH.lsC3=new Chart(document.getElementById('lsC3'),{type:'line',plugins:DL,data:{labels:lbl.map((l,i)=>i+1===LM?l+'*':l),datasets:[{data:upto.map(v=>+(v/1e6).toFixed(1)),borderColor:'#1f9d55',backgroundColor:'rgba(31,157,85,.14)',fill:true,tension:.35,borderWidth:2.5,pointRadius:3.5,pointBackgroundColor:'#fff',pointBorderColor:'#1f9d55',pointBorderWidth:2}]},
+    options:{...base,layout:{padding:{top:22,right:14,left:4}},plugins:{legend:{display:false},
+      datalabels:{align:'top',offset:4,color:c=>c.dataIndex===pk?'#fff':'#14532d',backgroundColor:c=>c.dataIndex===pk?'#1f9d55':'rgba(232,246,238,.95)',borderRadius:4,padding:{top:2,bottom:2,left:4,right:4},font:{weight:800,size:10,family:F},formatter:v=>lsNf(v,1)}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10,family:F}}},y:{beginAtZero:true,grid:{color:'#eef2f7'},ticks:{font:{size:9},maxTicksLimit:5}}}}});
+  dc('lsC2');CH.lsC2=new Chart(document.getElementById('lsC2'),{type:'bar',data:{labels:lbl,datasets:[
+    {label:'CBM Internal',data:ci,backgroundColor:'#1a2f55',borderRadius:4,barPercentage:.75,categoryPercentage:.6},
+    {label:'CBM Eksternal',data:ce,backgroundColor:'#a9c4e8',borderRadius:4,barPercentage:.75,categoryPercentage:.6}]},
+    plugins:[{id:'lsPct',afterDatasetsDraw(c){const x=c.ctx,m=c.getDatasetMeta(0),m2=c.getDatasetMeta(1);x.save();x.font='800 11px '+F;x.textAlign='center';
+      m.data.forEach((b,i)=>{const top=Math.min(b.y,m2.data[i].y)-12,cx=(b.x+m2.data[i].x)/2,t=pc[i]+'%',w=x.measureText(t).width+12;
+        x.fillStyle='#fff';x.strokeStyle='#1a2f55';x.lineWidth=1;x.beginPath();if(x.roundRect)x.roundRect(cx-w/2,top-9,w,17,8);else x.rect(cx-w/2,top-9,w,17);x.fill();x.stroke();x.fillStyle='#0f2747';x.fillText(t,cx,top+4);});x.restore();}}],
+    options:{...base,layout:{padding:{top:24}},plugins:{legend:{position:'top',align:'end',labels:{boxWidth:10,font:{size:10,family:F}}}},
+      scales:{x:{grid:{display:false},ticks:{font:{size:10,weight:700,family:F},color:'#0f2747'}},y:{beginAtZero:true,grid:{color:'#eef2f7'},ticks:{font:{size:9},maxTicksLimit:5,callback:v=>lsK(v)}}}}});
+}
+
 // NAVIGATION
 
 
 function setMenu(menu){
   activeMenu=menu;
   document.querySelectorAll('.sb-menu-item').forEach(b=>b.classList.remove('active'));
-  const idx={overview:0,detail:1};
+  const idx={overview:0,detail:1,slide:2};
   const btns=document.querySelectorAll('.sb-menu-item');
   if(btns[idx[menu]]!==undefined) btns[idx[menu]].classList.add('active');
   render();
@@ -1253,7 +1440,7 @@ function setTrendView(view){
 function setMenu(menu){
   activeMenu=menu;
   document.querySelectorAll('.sb-menu-item').forEach(b=>b.classList.remove('active'));
-  const idx={overview:0,detail:1};
+  const idx={overview:0,detail:1,slide:2};
   const btns=document.querySelectorAll('.sb-menu-item');
   if(btns[idx[menu]]!==undefined) btns[idx[menu]].classList.add('active');
   render();
@@ -1481,7 +1668,7 @@ function render(){
   const slaAvg=calcSLAAvg(rows);
   const sav=kpi.sav;
 
-  const menuLabels={overview:'Overview',detail:'Detail Metrik'};
+  const menuLabels={overview:'Overview',detail:'Detail Metrik',slide:'Laporan Slide'};
   const siteTitleLabel=window._buFilter?('BU '+window._buFilter):(activeSite==='all'?'Semua Site':(activeSite.length===1?(window._sidebarOwner?SSHORT[activeSite[0]]+' — '+window._sidebarOwner:activeSite[0]):`${activeSite.length} Site (${activeSite.map(s=>SSHORT[s]||s).join(', ')})`));
   document.getElementById('mainTitle').textContent=siteTitleLabel+' — '+menuLabels[activeMenu];
   const dFrom=dateFrom?new Date(dateFrom).toLocaleDateString('id-ID',{day:'numeric',month:'short'}):'—';
@@ -1507,6 +1694,7 @@ function render(){
     const elb=document.getElementById('badge-bu-'+buKey);if(elb) elb.textContent=br.length||'—';
   });
 
+  if(activeMenu==='slide'){renderSlideMenu();return;}
   if(rows.length===0){document.getElementById(contentTargetId()).innerHTML=`<div class="no-data">Tidak ada data untuk range tanggal yang dipilih.</div>`;return;}
 
   if(activeMenu==='overview') renderOverview(rows,kpi,contrib,tInt,tAll,pct,sav,slaAvg);
